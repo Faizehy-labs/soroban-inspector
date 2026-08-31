@@ -1,3 +1,4 @@
+mod models;
 mod rpc;
 use clap::{Parser, Subcommand};
 
@@ -26,7 +27,7 @@ fn main() {
         Commands::Inspect { hash } => {
     match rpc::get_transaction(&hash) {
         Ok(response) => {
-            println!("{response}");
+            println!("{response:#?}");
         }
         Err(error) => {
             eprintln!("Error: {error:#}");

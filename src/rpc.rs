@@ -1,10 +1,12 @@
 use anyhow::{Context, Result};
 use reqwest::blocking::Client;
-use serde_json::{json, Value};
+use serde_json::json;
+
+use crate::models::{RpcResponse, TransactionResult};
 
 const TESTNET_RPC_URL: &str = "https://soroban-testnet.stellar.org";
 
-pub fn get_transaction(hash: &str) -> Result<Value> {
+pub fn get_transaction(hash: &str) -> Result<TransactionResult> {
     let client = Client::new();
 
     let request = json!({
@@ -24,13 +26,18 @@ pub fn get_transaction(hash: &str) -> Result<Value> {
 
     let status = response.status();
 
-    let body: Value = response
+    let body: RpcResponse = response
         .json()
         .context("Failed to parse Stellar RPC response")?;
 
     if !status.is_success() {
-        anyhow::bail!("Stellar RPC returned HTTP {status}: {body}");
+        anyhow::bail!("Stellar RPC returned HTTP {status}");
     }
 
-    Ok(body)
+    if let Some(error) = body.error {
+        anyhow::bail!("Stellar RPC error {}: {}", error.code, error.message);
+    }
+
+    body.result
+        .context("Stellar RPC response did not contain a result")
 }
