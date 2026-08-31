@@ -1,3 +1,4 @@
+mod rpc;
 use clap::{Parser, Subcommand};
 
 #[derive(Parser)]
@@ -23,7 +24,14 @@ fn main() {
 
     match cli.command {
         Commands::Inspect { hash } => {
-            println!("Inspecting transaction: {hash}");
+    match rpc::get_transaction(&hash) {
+        Ok(response) => {
+            println!("{response}");
         }
+        Err(error) => {
+            eprintln!("Error: {error:#}");
+        }
+    }
+}
     }
 }
