@@ -20,10 +20,10 @@ pub struct TransactionResult {
     pub tx_hash: String,
 
     pub latest_ledger: u64,
-    pub latest_ledger_close_time: String,
+    
 
     pub oldest_ledger: u64,
-    pub oldest_ledger_close_time: String,
+    
 
     pub ledger: Option<u64>,
     pub created_at: Option<String>,
