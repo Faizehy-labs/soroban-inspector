@@ -1,1 +1,6 @@
 /target
+
+# Local command output
+output.json
+output.txt
+rpc-output.txt
