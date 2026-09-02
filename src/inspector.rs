@@ -88,10 +88,7 @@ pub fn inspect_transaction(tx: &TransactionResult) -> TransactionReport {
     };
 
     let transaction_info = match &tx.envelope_xdr {
-        Some(xdr) => match decode_transaction_info(xdr) {
-            Ok(info) => Some(info),
-            Err(_) => None,
-        },
+        Some(xdr) => decode_transaction_info(xdr).ok(),
         None => None,
     };
 
