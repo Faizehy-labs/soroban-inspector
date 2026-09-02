@@ -193,7 +193,7 @@ fixtures/successful-mint.json
 
 ## Roadmap
 
-* `--network` flag for convenient switching between Testnet, Mainnet, and Futurenet
+
 * Additional transaction and operation types
 * More detailed failure diagnostics and result interpretation
 * Expanded fixture coverage for different Soroban transaction patterns
