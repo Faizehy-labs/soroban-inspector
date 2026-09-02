@@ -415,3 +415,29 @@ fn cli_list_rejects_ledger_and_cursor_together() {
     assert!(stderr.contains("cannot be used with"));
     assert!(stderr.contains("--cursor"));
 }
+#[test]
+fn cli_accepts_network_option() {
+    let rpc_response = r#"{
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+            "transactions": [],
+            "latestLedger": 4468261,
+            "oldestLedger": 4347302
+        }
+    }"#;
+
+    let rpc_url = start_fake_rpc_server(rpc_response);
+
+    let output = Command::new(env!("CARGO_BIN_EXE_soroban-inspector"))
+        .env("SOROBAN_RPC_URL", rpc_url)
+        .args(["list", "--ledger", "4449000", "--network", "mainnet"])
+        .output()
+        .expect("failed to execute CLI");
+
+    assert!(output.status.success());
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    assert!(stdout.contains("No transactions found for ledger filter: 4449000"));
+}

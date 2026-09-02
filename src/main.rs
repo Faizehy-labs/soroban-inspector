@@ -3,7 +3,24 @@ mod models;
 mod rpc;
 
 use anyhow::Result;
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
+
+use rpc::Network;
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum NetworkArg {
+    Testnet,
+    Mainnet,
+}
+
+impl From<NetworkArg> for Network {
+    fn from(network: NetworkArg) -> Self {
+        match network {
+            NetworkArg::Testnet => Network::Testnet,
+            NetworkArg::Mainnet => Network::Mainnet,
+        }
+    }
+}
 
 #[derive(Parser)]
 #[command(name = "soroban-inspector")]
@@ -24,8 +41,13 @@ enum Commands {
         /// Output the report in JSON format
         #[arg(long)]
         json: bool,
+
+        /// Stellar network to query
+        #[arg(long, value_enum, default_value_t = NetworkArg::Testnet)]
+        network: NetworkArg,
     },
 
+    /// List recent Stellar transactions
     /// List recent Stellar transactions
     List {
         /// Starting ledger
@@ -43,180 +65,199 @@ enum Commands {
         /// Pagination cursor from a previous response
         #[arg(long, conflicts_with = "ledger", required_unless_present = "ledger")]
         cursor: Option<String>,
+
+        /// Stellar network to query
+        #[arg(long, value_enum, default_value_t = NetworkArg::Testnet)]
+        network: NetworkArg,
     },
 }
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
-    let rpc = rpc::RpcClient::new();
 
     match cli.command {
-        Commands::Inspect { hash, json } => match rpc.get_transaction(&hash) {
-            Ok(response) => {
-                let report = inspector::inspect_transaction(&response);
+        Commands::Inspect {
+            hash,
+            json,
+            network,
+        } => {
+            let rpc = rpc::RpcClient::new(network.into());
 
-                if json {
-                    match serde_json::to_string_pretty(&report) {
-                        Ok(json_output) => println!("{}", json_output),
-                        Err(err) => eprintln!("Error serializing report to JSON: {err}"),
-                    }
-                } else {
-                    println!("Soroban Transaction Inspector");
-                    println!("----------------------------------------");
-                    println!();
-                    println!("Transaction");
-                    println!("  Hash:      {}", report.transaction_hash);
-                    println!("  Status:    {}", report.status);
+            match rpc.get_transaction(&hash) {
+                Ok(response) => {
+                    let report = inspector::inspect_transaction(&response);
 
-                    match report.ledger {
-                        Some(ledger) => println!("  Ledger:    {}", ledger),
-                        None => println!("  Ledger:    N/A"),
-                    }
-
-                    match report.created_at {
-                        Some(ref created_at) => println!("  Created:   {}", created_at),
-                        None => println!("  Created:   N/A"),
-                    }
-
-                    if !report.operations.is_empty() {
+                    if json {
+                        match serde_json::to_string_pretty(&report) {
+                            Ok(json_output) => println!("{}", json_output),
+                            Err(err) => eprintln!("Error serializing report to JSON: {err}"),
+                        }
+                    } else {
+                        println!("Soroban Transaction Inspector");
+                        println!("----------------------------------------");
                         println!();
-                        println!("Execution");
+                        println!("Transaction");
+                        println!("  Hash:      {}", report.transaction_hash);
+                        println!("  Status:    {}", report.status);
 
-                        for operation in &report.operations {
-                            if let Some(contract) = &operation.contract {
-                                println!("  Contract: {}", contract);
-                            }
+                        match report.ledger {
+                            Some(ledger) => println!("  Ledger:    {}", ledger),
+                            None => println!("  Ledger:    N/A"),
+                        }
 
-                            if let Some(function) = &operation.function {
-                                println!("  Function: {}", function);
-                            }
+                        match report.created_at {
+                            Some(ref created_at) => println!("  Created:   {}", created_at),
+                            None => println!("  Created:   N/A"),
+                        }
 
-                            if !operation.arguments.is_empty() {
-                                println!();
-                                println!("Arguments");
+                        if !report.operations.is_empty() {
+                            println!();
+                            println!("Execution");
 
-                                for (index, argument) in operation.arguments.iter().enumerate() {
-                                    println!("  {}. {}", index + 1, argument);
+                            for operation in &report.operations {
+                                if let Some(contract) = &operation.contract {
+                                    println!("  Contract: {}", contract);
+                                }
+
+                                if let Some(function) = &operation.function {
+                                    println!("  Function: {}", function);
+                                }
+
+                                if !operation.arguments.is_empty() {
+                                    println!();
+                                    println!("Arguments");
+
+                                    for (index, argument) in operation.arguments.iter().enumerate()
+                                    {
+                                        println!("  {}. {}", index + 1, argument);
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    println!();
-                    println!("Fees");
+                        println!();
+                        println!("Fees");
 
-                    match report.fee {
-                        Some(fee) => println!(
-                            "  Transaction fee: {} stroops ({})",
-                            fee,
-                            report.fee_xlm.as_deref().unwrap_or("")
-                        ),
-                        None => println!("  Transaction fee: N/A"),
-                    }
+                        match report.fee {
+                            Some(fee) => println!(
+                                "  Transaction fee: {} stroops ({})",
+                                fee,
+                                report.fee_xlm.as_deref().unwrap_or("")
+                            ),
+                            None => println!("  Transaction fee: N/A"),
+                        }
 
-                    match report.result_fee_charged {
-                        Some(fee) => println!("  Result fee:      {} stroops", fee),
-                        None => println!("  Result fee:      N/A"),
-                    }
+                        match report.result_fee_charged {
+                            Some(fee) => println!("  Result fee:      {} stroops", fee),
+                            None => println!("  Result fee:      N/A"),
+                        }
 
-                    println!();
-                    println!("Diagnostics");
-                    println!("  Diagnostic events: {}", report.diagnostic_events.len());
+                        println!();
+                        println!("Diagnostics");
+                        println!("  Diagnostic events: {}", report.diagnostic_events.len());
 
-                    println!();
-                    println!("Events");
-                    println!("  Transaction events: {}", report.transaction_events.len());
-                    println!("  Contract events:    {}", report.contract_events.len());
+                        println!();
+                        println!("Events");
+                        println!("  Transaction events: {}", report.transaction_events.len());
+                        println!("  Contract events:    {}", report.contract_events.len());
 
-                    println!();
-                    println!("Result");
+                        println!();
+                        println!("Result");
 
-                    match report.result_code {
-                        Some(ref code) => println!("  {}", code),
-                        None => println!("  N/A"),
-                    }
+                        match report.result_code {
+                            Some(ref code) => println!("  {}", code),
+                            None => println!("  N/A"),
+                        }
 
-                    if let Some(ref summary) = report.result_meta_summary {
-                        println!("  Metadata: {}", summary);
+                        if let Some(ref summary) = report.result_meta_summary {
+                            println!("  Metadata: {}", summary);
+                        }
                     }
                 }
-            }
 
-            Err(error) => {
-                anyhow::bail!("{error:#}");
+                Err(error) => {
+                    anyhow::bail!("{error:#}");
+                }
             }
-        },
+        }
 
         Commands::List {
             ledger,
             limit,
             cursor,
-        } => match rpc.get_transactions(ledger, limit, cursor) {
-            Ok(response) => {
-                println!("Soroban Transaction Inspector");
-                println!("----------------------------------------");
-                println!("Network Ledgers");
-                println!("  Latest ledger:  {}", response.latest_ledger);
-                println!("  Oldest ledger:  {}", response.oldest_ledger);
-                println!();
+            network,
+        } => {
+            let rpc = rpc::RpcClient::new(network.into());
 
-                if response.transactions.is_empty() {
-                    match ledger {
-                        Some(ledger) => {
-                            println!("No transactions found for ledger filter: {}", ledger);
-                        }
-                        None => {
-                            println!("No transactions found.");
-                        }
-                    }
-                } else {
-                    println!("Transactions ({})", response.transactions.len());
+            match rpc.get_transactions(ledger, limit, cursor) {
+                Ok(response) => {
+                    println!("Soroban Transaction Inspector");
                     println!("----------------------------------------");
+                    println!("Network Ledgers");
+                    println!("  Latest ledger:  {}", response.latest_ledger);
+                    println!("  Oldest ledger: {}", response.oldest_ledger);
+                    println!();
 
-                    for (index, tx) in response.transactions.iter().enumerate() {
-                        println!("  {}. Hash:   {}", index + 1, tx.tx_hash);
-                        println!("     Status: {}", tx.status);
-
-                        if let Some(l) = tx.ledger {
-                            println!("     Ledger: {}", l);
-                        }
-
-                        if let Some(order) = tx.application_order {
-                            println!("     Application order: {}", order);
-                        }
-
-                        if let Some(created_at) = tx.created_at {
-                            match chrono::DateTime::from_timestamp(created_at as i64, 0) {
-                                Some(timestamp) => {
-                                    println!(
-                                        "     Created: {}",
-                                        timestamp.format("%Y-%m-%d %H:%M:%S UTC")
-                                    );
-                                }
-                                None => println!("     Created: N/A"),
+                    if response.transactions.is_empty() {
+                        match ledger {
+                            Some(ledger) => {
+                                println!("No transactions found for ledger filter: {}", ledger);
+                            }
+                            None => {
+                                println!("No transactions found.");
                             }
                         }
+                    } else {
+                        println!("Transactions ({})", response.transactions.len());
+                        println!("----------------------------------------");
 
-                        if let Some(fee_bump) = tx.fee_bump {
-                            println!("     Fee bump: {}", if fee_bump { "Yes" } else { "No" });
+                        for (index, tx) in response.transactions.iter().enumerate() {
+                            println!("  {}. Hash:   {}", index + 1, tx.tx_hash);
+                            println!("     Status: {}", tx.status);
+
+                            if let Some(l) = tx.ledger {
+                                println!("     Ledger: {}", l);
+                            }
+
+                            if let Some(order) = tx.application_order {
+                                println!("     Application order: {}", order);
+                            }
+
+                            if let Some(created_at) = tx.created_at {
+                                match chrono::DateTime::from_timestamp(created_at as i64, 0) {
+                                    Some(timestamp) => {
+                                        println!(
+                                            "     Created: {}",
+                                            timestamp.format("%Y-%m-%d %H:%M:%S UTC")
+                                        );
+                                    }
+                                    None => println!("     Created: N/A"),
+                                }
+                            }
+
+                            if let Some(fee_bump) = tx.fee_bump {
+                                println!("     Fee bump: {}", if fee_bump { "Yes" } else { "No" });
+                            }
+
+                            println!();
                         }
-
-                        println!();
                     }
+
+                    if let Some(cursor) = response.cursor.as_deref() {
+                        println!();
+                        println!("Next cursor: {}", cursor);
+                    }
+
+                    println!(
+                        "Tip: Run `soroban-inspector inspect <HASH>` to analyze any transaction."
+                    );
                 }
 
-                if let Some(cursor) = response.cursor.as_deref() {
-                    println!();
-                    println!("Next cursor: {}", cursor);
+                Err(error) => {
+                    anyhow::bail!("{error:#}");
                 }
-
-                println!("Tip: Run `soroban-inspector inspect <HASH>` to analyze any transaction.");
             }
-
-            Err(error) => {
-                anyhow::bail!("{error:#}");
-            }
-        },
+        }
     }
 
     Ok(())

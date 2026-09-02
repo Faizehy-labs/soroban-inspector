@@ -3,8 +3,13 @@ use reqwest::blocking::Client;
 use serde_json::json;
 
 use crate::models::{RpcResponse, TransactionResult, TransactionsResult, TransactionsRpcResponse};
-
+#[derive(Debug, Clone, Copy)]
+pub enum Network {
+    Testnet,
+    Mainnet,
+}
 const TESTNET_RPC_URL: &str = "https://soroban-testnet.stellar.org";
+const MAINNET_RPC_URL: &str = "https://mainnet.sorobanrpc.com";
 
 pub struct RpcClient {
     client: Client,
@@ -12,8 +17,13 @@ pub struct RpcClient {
 }
 
 impl RpcClient {
-    pub fn new() -> Self {
-        let url = std::env::var("SOROBAN_RPC_URL").unwrap_or_else(|_| TESTNET_RPC_URL.to_string());
+    pub fn new(network: Network) -> Self {
+        let default_url = match network {
+            Network::Testnet => TESTNET_RPC_URL,
+            Network::Mainnet => MAINNET_RPC_URL,
+        };
+
+        let url = std::env::var("SOROBAN_RPC_URL").unwrap_or_else(|_| default_url.to_string());
 
         Self {
             client: Client::new(),
