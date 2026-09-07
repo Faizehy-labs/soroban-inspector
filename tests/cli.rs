@@ -441,3 +441,44 @@ fn cli_accepts_network_option() {
 
     assert!(stdout.contains("No transactions found for ledger filter: 4449000"));
 }
+
+#[test]
+fn cli_list_json_works() {
+    let rpc_response = r#"{
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+            "transactions": [
+                {
+                    "status": "SUCCESS",
+                    "txHash": "hash-1",
+                    "ledger": 4449000
+                }
+            ],
+            "latestLedger": 4468261,
+            "oldestLedger": 4347302,
+            "cursor": "next-cursor-123"
+        }
+    }"#;
+
+    let rpc_url = start_fake_rpc_server(rpc_response);
+
+    let output = Command::new(env!("CARGO_BIN_EXE_soroban-inspector"))
+        .env("SOROBAN_RPC_URL", rpc_url)
+        .args(["list", "--ledger", "4449000", "--json"])
+        .output()
+        .expect("failed to execute CLI");
+
+    assert!(output.status.success());
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+
+    let report: serde_json::Value =
+        serde_json::from_str(&stdout).expect("CLI output was not valid JSON");
+
+    assert_eq!(report["latestLedger"], 4468261);
+    assert_eq!(report["oldestLedger"], 4347302);
+    assert_eq!(report["cursor"], "next-cursor-123");
+    assert_eq!(report["transactions"][0]["txHash"], "hash-1");
+    assert_eq!(report["transactions"][0]["status"], "SUCCESS");
+}

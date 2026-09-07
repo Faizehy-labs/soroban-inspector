@@ -66,6 +66,10 @@ enum Commands {
         #[arg(long, conflicts_with = "ledger", required_unless_present = "ledger")]
         cursor: Option<String>,
 
+        /// Output the result in JSON format
+        #[arg(long)]
+        json: bool,
+
         /// Stellar network to query
         #[arg(long, value_enum, default_value_t = NetworkArg::Testnet)]
         network: NetworkArg,
@@ -185,13 +189,20 @@ fn main() -> Result<()> {
             ledger,
             limit,
             cursor,
+            json,
             network,
         } => {
             let rpc = rpc::RpcClient::new(network.into());
 
             match rpc.get_transactions(ledger, limit, cursor) {
                 Ok(response) => {
-                    println!("Soroban Transaction Inspector");
+                    if json {
+                        match serde_json::to_string_pretty(&response) {
+                            Ok(json_output) => println!("{}", json_output),
+                            Err(err) => eprintln!("Error serializing result to JSON: {err}"),
+                        }
+                    } else {
+                        println!("Soroban Transaction Inspector");
                     println!("----------------------------------------");
                     println!("Network Ledgers");
                     println!("  Latest ledger:  {}", response.latest_ledger);
@@ -251,6 +262,7 @@ fn main() -> Result<()> {
                     println!(
                         "Tip: Run `soroban-inspector inspect <HASH>` to analyze any transaction."
                     );
+                    }
                 }
 
                 Err(error) => {
